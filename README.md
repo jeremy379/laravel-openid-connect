@@ -111,6 +111,8 @@ Create an entity class in `app/Entities/` named `IdentityEntity` or `UserEntity`
 
 You can customize the entity setup by using another IdentityRepository, this is customizable in the config file.
 
+This step is required: if neither class exists (or it does not implement `IdentityEntityInterface`), requesting a token with the `openid` scope throws an `IdentityEntityNotConfiguredException` instead of issuing an ID token.
+
 ```php
 
 # app/Entities/IdentityEntity.php

@@ -9,6 +9,7 @@ use Lcobucci\JWT\Validation\Constraint\RelatedTo;
 use Lcobucci\JWT\Validation\Constraint\SignedWith;
 use OpenIDConnect\ClaimExtractor;
 use OpenIDConnect\Claims\ClaimSet;
+use OpenIDConnect\Entities\IdentityEntity;
 use OpenIDConnect\Repositories\IdentityRepository;
 use OpenIDConnect\Tests\Config;
 use OpenIDConnect\Tests\Factories\AccessTokenFactory;
@@ -93,7 +94,7 @@ class TokensTest extends TestCase
             $accessToken = AccessTokenFactory::withScopes($scopes),
             RefreshTokenFactory::withAccessToken($accessToken),
             IdTokenResponseFactory::withConfig(
-                new IdentityRepository(),
+                new IdentityRepository(IdentityEntity::class),
                 new ClaimExtractor(new ClaimSet('custom', ['what_he_knows'])),
                 $config = ConfigutationFactory::default(),
             )
