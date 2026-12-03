@@ -89,11 +89,20 @@ return [
     'use_microseconds' => true,
 
     /**
-     * Value for the issuedBy params. By default: laravel to get the scheme and host from the $_SERVER variable.
-     * Options: laravel (use Request to extract scheme and host), server (use $_SERVER to detect)
-     * or another string that will be used as-is
+     * Value of the issuer: the `iss` claim of the ID token and the `issuer` of the discovery document.
+     *
+     * By default this is a fixed URL: OPENID_ISSUER when set, otherwise APP_URL (without trailing slash).
+     * A fixed issuer is recommended, it does not depend on the Host header of the incoming request.
+     *
+     * Other options:
+     *  - laravel: use the scheme and host of the current Request (previous default, set OPENID_ISSUER=laravel).
+     *    Only use it when the hosts your application answers to are restricted (trusted hosts / web server).
+     *  - server: use $_SERVER to detect the scheme and host. Same remark as above.
+     *  - any other string is used as-is.
+     *
+     * When neither OPENID_ISSUER nor APP_URL is set, it falls back to laravel.
      */
-    'issuedBy' => 'laravel',
+    'issuedBy' => env('OPENID_ISSUER') ?: (rtrim((string) env('APP_URL', ''), '/') ?: 'laravel'),
 
     /**
      * By default, https is enforce. You can disable it here.
