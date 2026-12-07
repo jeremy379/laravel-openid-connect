@@ -71,6 +71,12 @@ return [
         * default = false (all scopes are listed)
         */
         'hide_scopes' => false,
+
+        /**
+         * Optional trusted origin for discovery endpoints when it differs from the issuer's origin.
+         * Explicit route domains still take precedence. Do not include a path, query, or fragment.
+         */
+        'endpoint_base_url' => env('OPENID_DISCOVERY_ENDPOINT_BASE_URL'),
     ],
 
     /**

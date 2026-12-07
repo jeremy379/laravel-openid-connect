@@ -261,6 +261,16 @@ Example response for a token with the `openid email` scopes:
 
 When enabled, the `userinfo_endpoint` field is automatically included in the OpenID Connect Discovery document (`/.well-known/openid-configuration`).
 
+### Discovery endpoint origin
+
+For a fixed issuer, discovery endpoint URLs use the issuer's scheme, host, and port rather than the incoming Host header. Explicitly configured route domains are preserved. If the endpoints use a different trusted origin, configure it without a path:
+
+```
+OPENID_DISCOVERY_ENDPOINT_BASE_URL=https://oauth.example.com
+```
+
+The `forceHttps` setting still applies to discovery endpoint URLs. Applications with a previously published config can add `endpoint_base_url` under `discovery`.
+
 ## Support
 
 You can fill an issue in the github section dedicated for that. I'll try to maintain this fork.

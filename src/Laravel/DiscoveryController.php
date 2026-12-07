@@ -5,8 +5,11 @@ namespace OpenIDConnect\Laravel;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\URL;
+use InvalidArgumentException;
 use Laravel\Passport\Passport;
+use Nyholm\Psr7\Uri;
 use OpenIDConnect\Services\IssuedByGetter;
+use Psr\Http\Message\UriInterface;
 
 class DiscoveryController
 {
@@ -19,10 +22,14 @@ class DiscoveryController
             URL::forceScheme('https'); // for route() calls below
         }
 
+        $configuredIssuer = config('openid.issuedBy', 'laravel');
+        $issuer = IssuedByGetter::get($currentRequestService, $configuredIssuer);
+        $endpointOrigin = $this->endpointOrigin($configuredIssuer, $issuer);
+
         $response = [
-            'issuer' => IssuedByGetter::get($currentRequestService, config('openid.issuedBy', 'laravel')),
-            'authorization_endpoint' => route('passport.authorizations.authorize'),
-            'token_endpoint' => route('passport.token'),
+            'issuer' => $issuer,
+            'authorization_endpoint' => $this->endpoint('passport.authorizations.authorize', $endpointOrigin),
+            'token_endpoint' => $this->endpoint('passport.token', $endpointOrigin),
             'grant_types_supported' => $this->getSupportedGrantTypes(),
             'response_types_supported' => $this->getSupportedResponseTypes(),
             'subject_types_supported' => [
@@ -43,18 +50,72 @@ class DiscoveryController
         ];
 
         if (Route::has('openid.userinfo')) {
-            $response['userinfo_endpoint'] = route('openid.userinfo');
+            $response['userinfo_endpoint'] = $this->endpoint('openid.userinfo', $endpointOrigin);
         }
 
         if (Route::has('openid.jwks')) {
-            $response['jwks_uri'] = route('openid.jwks');
+            $response['jwks_uri'] = $this->endpoint('openid.jwks', $endpointOrigin);
         }
 
         if (Route::has('openid.end_session_endpoint')) {
-            $response['end_session_endpoint'] = route('openid.end_session_endpoint');
+            $response['end_session_endpoint'] = $this->endpoint('openid.end_session_endpoint', $endpointOrigin);
         }
 
         return response()->json($response, 200, [], JSON_PRETTY_PRINT);
+    }
+
+    private function endpointOrigin(string $configuredIssuer, string $issuer): ?UriInterface
+    {
+        $configuredOrigin = config('openid.discovery.endpoint_base_url');
+
+        if ($configuredOrigin === null && in_array($configuredIssuer, ['laravel', 'server'], true)) {
+            return null;
+        }
+
+        $origin = new Uri($configuredOrigin ?? $issuer);
+        if (
+            !in_array($origin->getScheme(), ['http', 'https'], true)
+            || $origin->getHost() === ''
+            || $origin->getUserInfo() !== ''
+            || $origin->getQuery() !== ''
+            || $origin->getFragment() !== ''
+            || ($configuredOrigin !== null && !in_array($origin->getPath(), ['', '/'], true))
+        ) {
+            throw new InvalidArgumentException('The discovery endpoint origin must be an absolute HTTP(S) origin.');
+        }
+
+        return $origin;
+    }
+
+    private function endpoint(string $name, ?UriInterface $origin): string
+    {
+        $url = route($name);
+        if ($origin === null) {
+            return $url;
+        }
+
+        $route = Route::getRoutes()->getByName($name);
+        $domain = $route?->getDomain();
+        $host = $origin->getHost();
+        $port = $origin->getPort();
+
+        if ($domain !== null && !str_contains($domain, '{')) {
+            $routeOrigin = new Uri($origin->getScheme() . '://' . $domain);
+            $host = $routeOrigin->getHost();
+            $port = $routeOrigin->getPort() ?? $port;
+        }
+
+        $scheme = $origin->getScheme();
+        if ($route?->httpOnly()) {
+            $scheme = 'http';
+        } elseif ($route?->httpsOnly() || config('openid.forceHttps', true)) {
+            $scheme = 'https';
+        }
+
+        return (string) (new Uri($url))
+            ->withScheme($scheme)
+            ->withHost($host)
+            ->withPort($port);
     }
 
     /**
