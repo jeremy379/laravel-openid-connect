@@ -1,0 +1,65 @@
+name: Test
+
+on:
+  pull_request:
+  push:
+
+jobs:
+  checks:
+    name: PHP ${{ matrix.php }} / Laravel ${{ matrix.laravel }} / ${{ matrix.dependencies }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.2', '8.3', '8.4', '8.5']
+        laravel: ['12', '13']
+        dependencies: ['highest']
+        exclude:
+          - php: '8.2'
+            laravel: '13'
+        include:
+          - php: '8.2'
+            laravel: '12'
+            dependencies: lowest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: pdo_sqlite, openssl, mbstring, dom, xml
+          coverage: ${{ matrix.php == '8.2' && matrix.dependencies == 'highest' && 'xdebug' || 'none' }}
+      - name: Resolve the selected Laravel version
+        run: >-
+          composer update --with "laravel/framework:^${{ matrix.laravel }}.0"
+          ${{ matrix.dependencies == 'lowest' && '--prefer-lowest --prefer-stable' || '' }}
+          --prefer-dist --no-interaction --no-progress
+      - name: Check syntax and style
+        if: matrix.dependencies == 'highest'
+        run: |
+          composer lint
+          composer ecs-check
+      - name: Create test keys
+        run: sh bin/create_keys
+      - name: Run unit and Laravel integration tests
+        if: matrix.php != '8.2' || matrix.dependencies == 'lowest'
+        run: composer test -- --order-by=random --random-order-seed=6160
+      - name: Measure and enforce security-code line coverage
+        if: matrix.php == '8.2' && matrix.dependencies == 'highest'
+        run: |
+          composer test:coverage
+          composer test:coverage-check
+      - name: Mutation-test discovery, issuer and identity behavior
+        if: matrix.php == '8.2' && matrix.dependencies == 'highest'
+        run: composer test:mutation -- --coverage=tmp/coverage --skip-initial-tests --no-progress
+      - name: Run real HTTP and deployment-cache smoke tests
+        run: composer test:smoke
+      - name: Upload coverage and mutation evidence
+        if: always() && matrix.php == '8.2' && matrix.dependencies == 'highest'
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-and-mutations
+          path: |
+            tmp/coverage/clover.xml
+            tmp/infection.log
+            tmp/infection-summary.log
+            tmp/infection.json

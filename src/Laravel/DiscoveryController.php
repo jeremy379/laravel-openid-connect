@@ -1,10 +1,11 @@
 <?php
 
+declare(strict_types=1);
+
 namespace OpenIDConnect\Laravel;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
-use Illuminate\Support\Facades\URL;
 use InvalidArgumentException;
 use Laravel\Passport\Passport;
 use Nyholm\Psr7\Uri;
@@ -18,10 +19,6 @@ class DiscoveryController
      */
     public function __invoke(Request $request, LaravelCurrentRequestService $currentRequestService)
     {
-        if (config('openid.forceHttps', true)) {
-            URL::forceScheme('https'); // for route() calls below
-        }
-
         $configuredIssuer = config('openid.issuedBy', 'laravel');
         $issuer = IssuedByGetter::get($currentRequestService, $configuredIssuer);
         $endpointOrigin = $this->endpointOrigin($configuredIssuer, $issuer);
@@ -67,21 +64,36 @@ class DiscoveryController
     private function endpointOrigin(string $configuredIssuer, string $issuer): ?UriInterface
     {
         $configuredOrigin = config('openid.discovery.endpoint_base_url');
+        $isRequestBased = in_array($configuredIssuer, ['laravel', 'server'], true);
+        $issuerOrigin = $isRequestBased ? null : $this->trustedUri($issuer, 'openid.issuedBy');
 
-        if ($configuredOrigin === null && in_array($configuredIssuer, ['laravel', 'server'], true)) {
-            return null;
+        if ($configuredOrigin === null) {
+            return $issuerOrigin;
         }
 
-        $origin = new Uri($configuredOrigin ?? $issuer);
+        $origin = $this->trustedUri($configuredOrigin, 'openid.discovery.endpoint_base_url');
+        if (!in_array($origin->getPath(), ['', '/'], true)) {
+            throw new InvalidArgumentException('The discovery endpoint origin must be an absolute HTTP(S) origin.');
+        }
+
+        return $origin;
+    }
+
+    private function trustedUri(string $url, string $setting): UriInterface
+    {
+        if (preg_match('/[\x00-\x20\x7f]/', $url)) {
+            throw new InvalidArgumentException($setting . ' must not contain whitespace or control characters.');
+        }
+
+        $origin = new Uri($url);
         if (
             !in_array($origin->getScheme(), ['http', 'https'], true)
             || $origin->getHost() === ''
-            || $origin->getUserInfo() !== ''
-            || $origin->getQuery() !== ''
-            || $origin->getFragment() !== ''
-            || ($configuredOrigin !== null && !in_array($origin->getPath(), ['', '/'], true))
+            || parse_url($url, PHP_URL_USER) !== null
+            || parse_url($url, PHP_URL_QUERY) !== null
+            || parse_url($url, PHP_URL_FRAGMENT) !== null
         ) {
-            throw new InvalidArgumentException('The discovery endpoint origin must be an absolute HTTP(S) origin.');
+            throw new InvalidArgumentException($setting . ' must be an absolute HTTP(S) URL without credentials, query, or fragment.');
         }
 
         return $origin;
@@ -89,30 +101,27 @@ class DiscoveryController
 
     private function endpoint(string $name, ?UriInterface $origin): string
     {
-        $url = route($name);
-        if ($origin === null) {
-            return $url;
-        }
-
+        $url = new Uri(route($name));
         $route = Route::getRoutes()->getByName($name);
-        $domain = $route?->getDomain();
+        $domain = $route->getDomain();
+        $hasTrustedOrigin = $origin !== null;
+        $origin ??= $url;
         $host = $origin->getHost();
         $port = $origin->getPort();
-
-        if ($domain !== null && !str_contains($domain, '{')) {
-            $routeOrigin = new Uri($origin->getScheme() . '://' . $domain);
-            $host = $routeOrigin->getHost();
-            $port = $routeOrigin->getPort() ?? $port;
-        }
-
         $scheme = $origin->getScheme();
-        if ($route?->httpOnly()) {
+        if ($route->httpOnly()) {
             $scheme = 'http';
-        } elseif ($route?->httpsOnly() || config('openid.forceHttps', true)) {
+        } elseif ($route->httpsOnly() || config('openid.forceHttps', true)) {
             $scheme = 'https';
         }
 
-        return (string) (new Uri($url))
+        if ($hasTrustedOrigin && $domain !== null && !str_contains($domain, '{')) {
+            $routeOrigin = new Uri($scheme . '://' . $domain);
+            $host = $routeOrigin->getHost();
+            $port = $routeOrigin->getPort();
+        }
+
+        return (string) $url
             ->withScheme($scheme)
             ->withHost($host)
             ->withPort($port);
@@ -135,13 +144,13 @@ class DiscoveryController
         /**
          * Otherwise, only return scopes from the OpenID Core Spec, section 5.4
          */
-        return array_intersect($scopes, [
+        return array_values(array_intersect($scopes, [
             'openid',
             'profile',
             'email',
             'address',
             'phone',
-        ]);
+        ]));
     }
 
     private function getSupportedGrantTypes(): array

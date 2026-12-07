@@ -46,6 +46,11 @@ return [
          */
         'discovery' => true,
         /**
+         * For an issuer with a path, include that path before /.well-known/openid-configuration.
+         * Leave the default when the web server already mounts the application at the issuer path.
+         */
+        'discovery_url' => '/.well-known/openid-configuration',
+        /**
          * When set to true, this package will expose the JSON Web Key Set endpoint.
          */
         'jwks' => true,

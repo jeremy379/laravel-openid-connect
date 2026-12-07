@@ -271,6 +271,64 @@ OPENID_DISCOVERY_ENDPOINT_BASE_URL=https://oauth.example.com
 
 The `forceHttps` setting still applies to discovery endpoint URLs. Applications with a previously published config can add `endpoint_base_url` under `discovery`.
 
+Static route domains take precedence over this origin and use their own explicit port (or the scheme's default port), not the issuer's or incoming request's port. Parameterized route domains do not establish a trusted origin for fixed issuers.
+
+### Issuers with a path
+
+For `OPENID_ISSUER=https://id.example.com/tenant`, clients discover the provider at
+`https://id.example.com/tenant/.well-known/openid-configuration`. If the application
+is served from the domain root, set the following in the published `openid.php`:
+
+```php
+'routes' => [
+    // Keep your other route settings.
+    'discovery_url' => '/tenant/.well-known/openid-configuration',
+],
+```
+
+If a web-server mount or reverse proxy already puts the entire application under
+`/tenant`, keep the default discovery route instead of adding the prefix twice.
+The issuer path does not automatically prefix the OAuth endpoints: their named
+routes remain the source of their paths.
+
+### Upgrading from 3.3
+
+The unreleased changes on `main` include breaking changes and are intended for the
+next major release, not a backwards-compatible patch:
+
+1. Provide `App\Entities\UserEntity`, `App\Entities\IdentityEntity`, or a custom
+   `openid.repositories.identity` repository implementing the identity contract.
+   The example entity is no longer an automatic fallback. A missing or invalid
+   application entity fails both OpenID token issuance and authenticated UserInfo
+   requests with `IdentityEntityNotConfiguredException`. Ordinary OAuth requests
+   without the `openid` scope do not require an identity entity.
+2. Set `OPENID_ISSUER` to the exact public issuer your clients already expect. The
+   new default falls back to `APP_URL`; an internal hostname or `http://localhost`
+   there can break discovery and token validation. Explicit issuer strings are
+   not normalized: paths and trailing slashes are significant.
+3. Use an HTTPS issuer in production. HTTP remains supported for local development;
+   set `openid.forceHttps` to `false` for HTTP endpoint URLs. `forceHttps` affects
+   endpoint URLs only and cannot repair an incorrect issuer or token `iss`.
+4. Compare existing published configuration with the new defaults; do not overwrite
+   your custom settings blindly. Old published configs retain their request-based
+   issuer until explicitly changed. `laravel`/`server` modes, including the fallback
+   when both issuer environment variables are absent, require restricted trusted
+   hosts at the web server or Laravel middleware.
+5. Fixed-issuer discovery now advertises endpoints on trusted origins. Configure
+   `OPENID_DISCOVERY_ENDPOINT_BASE_URL` when OAuth endpoints use a different origin,
+   and add the `discovery.endpoint_base_url` key to old published configs when
+   using that override. Check any explicit route domains, ports, and issuer-path routing.
+6. Rebuild cached configuration and, when used, cached routes after changing these
+   settings (`php artisan config:cache` and `php artisan route:cache`). Environment
+   changes do not replace values already stored in Laravel's config cache.
+
+Before deploying, compare discovery's `issuer` to a newly issued token's `iss`,
+verify the advertised endpoints are reachable, and run a login with an existing
+client. Consumers requiring the previous behavior should stay on their existing
+stable release until they have completed the migration.
+
+See [TESTING.md](TESTING.md) for the automated release-validation matrix.
+
 ## Support
 
 You can fill an issue in the github section dedicated for that. I'll try to maintain this fork.

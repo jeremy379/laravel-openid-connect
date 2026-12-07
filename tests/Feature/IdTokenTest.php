@@ -8,6 +8,7 @@ use OpenIDConnect\Claims\ClaimSet;
 use OpenIDConnect\Entities\IdentityEntity;
 use OpenIDConnect\IdTokenResponse;
 use OpenIDConnect\Repositories\IdentityRepository;
+use OpenIDConnect\Tests\Concerns\RestoresEnvironment;
 use OpenIDConnect\Tests\Config;
 use OpenIDConnect\Tests\Factories\AccessTokenFactory;
 use OpenIDConnect\Tests\Factories\IdTokenResponseFactory;
@@ -18,12 +19,21 @@ use PHPUnit\Framework\TestCase;
 
 class IdTokenTest extends TestCase
 {
+    use RestoresEnvironment;
     use WithDefaultAsserts;
 
     protected function setUp(): void
     {
+        parent::setUp();
+        $this->rememberEnvironment(['HTTP_HOST', 'REQUEST_SCHEME']);
         $_SERVER['HTTP_HOST'] = Config::HTTP_HOST;
         $_SERVER['REQUEST_SCHEME'] = Config::REQUEST_SCHEME;
+    }
+
+    protected function tearDown(): void
+    {
+        $this->restoreEnvironment();
+        parent::tearDown();
     }
 
     public function test_can_create_id_token_responses()

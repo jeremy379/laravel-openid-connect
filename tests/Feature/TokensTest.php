@@ -11,6 +11,7 @@ use OpenIDConnect\ClaimExtractor;
 use OpenIDConnect\Claims\ClaimSet;
 use OpenIDConnect\Entities\IdentityEntity;
 use OpenIDConnect\Repositories\IdentityRepository;
+use OpenIDConnect\Tests\Concerns\RestoresEnvironment;
 use OpenIDConnect\Tests\Config;
 use OpenIDConnect\Tests\Factories\AccessTokenFactory;
 use OpenIDConnect\Tests\Factories\ConfigutationFactory;
@@ -19,15 +20,26 @@ use OpenIDConnect\Tests\Factories\KeyFactory;
 use OpenIDConnect\Tests\Factories\Psr7ResponseFactory;
 use OpenIDConnect\Tests\Factories\RefreshTokenFactory;
 use OpenIDConnect\Tests\Feature\Traits\WithDefaultAsserts;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\TestCase;
 
 class TokensTest extends TestCase
 {
+    use RestoresEnvironment;
     use WithDefaultAsserts;
 
     protected function setUp(): void
     {
+        parent::setUp();
+        $this->rememberEnvironment(['HTTP_HOST', 'REQUEST_SCHEME']);
         $_SERVER['HTTP_HOST'] = Config::HTTP_HOST;
+        $_SERVER['REQUEST_SCHEME'] = Config::REQUEST_SCHEME;
+    }
+
+    protected function tearDown(): void
+    {
+        $this->restoreEnvironment();
+        parent::tearDown();
     }
 
     public function test_id_token_is_valid()
@@ -83,9 +95,7 @@ class TokensTest extends TestCase
         );
     }
 
-    /**
-     * @group dev
-     */
+    #[Group('dev')]
     public function test_id_token_with_custom_scope_returns_custom_claim()
     {
         $scopes = ['openid', 'custom'];

@@ -6,6 +6,8 @@ use OpenIDConnect\Entities\IdentityEntity;
 use OpenIDConnect\Entities\ScopeEntity;
 use OpenIDConnect\Exceptions\IdentityEntityNotConfiguredException;
 use OpenIDConnect\Repositories\IdentityRepository;
+use OpenIDConnect\Tests\Fixtures\ApplicationIdentity;
+use PHPUnit\Framework\Attributes\PreserveGlobalState;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use PHPUnit\Framework\TestCase;
 
@@ -47,5 +49,30 @@ class IdentityRepositoryTest extends TestCase
 
         $this->assertInstanceOf(\App\Entities\IdentityEntity::class, $entity);
         $this->assertSame('7', $entity->getIdentifier());
+    }
+
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
+    public function test_user_entity_takes_precedence_when_both_application_entities_exist(): void
+    {
+        class_alias(ApplicationIdentity::class, \App\Entities\UserEntity::class);
+        class_alias(IdentityEntity::class, \App\Entities\IdentityEntity::class);
+
+        $entity = (new IdentityRepository())->getByIdentifier('8');
+
+        $this->assertInstanceOf(ApplicationIdentity::class, $entity);
+        $this->assertSame('8', $entity->getIdentifier());
+    }
+
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
+    public function test_an_invalid_preferred_entity_does_not_silently_fall_back(): void
+    {
+        class_alias(ScopeEntity::class, \App\Entities\UserEntity::class);
+        class_alias(ApplicationIdentity::class, \App\Entities\IdentityEntity::class);
+        $this->expectException(IdentityEntityNotConfiguredException::class);
+        $this->expectExceptionMessage('App\Entities\UserEntity');
+
+        (new IdentityRepository())->getByIdentifier('8');
     }
 }
