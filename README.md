@@ -220,6 +220,20 @@ Additionally, you can configure the JWKS url and some settings for discovery in 
 
 _Note: If you define a `kid` header, it will be added to the JWK returned at the jwks_url (if `jwks` is enabled in the configuration)._
 
+### Issuer
+
+The issuer (`iss` claim of the ID token and `issuer` in the discovery document) is a fixed URL: the `OPENID_ISSUER` environment variable when set, otherwise your `APP_URL`.
+
+```
+OPENID_ISSUER=https://id.example.com
+```
+
+Make sure it matches the URL your clients use to reach the provider, they compare it with the `iss` claim.
+
+The issuer can also be derived from the incoming request by setting `OPENID_ISSUER=laravel` (or `'issuedBy' => 'laravel'` in the published config). This was the default before and is useful when one application serves several domains, but the value then comes from the `Host` header of the request: only use it when the hosts your application answers to are restricted (for instance with Laravel's `trustHosts()` middleware or in your web server configuration).
+
+If you published the config file before this change, it still contains `'issuedBy' => 'laravel'`; update it to benefit from the fixed issuer.
+
 ### UserInfo endpoint
 
 The package provides an optional `GET /oauth/userinfo` endpoint as defined by [OpenID Connect Core §5.3](https://openid.net/specs/openid-connect-core-1_0.html#UserInfo). It is **disabled by default** and can be enabled in your published config:
