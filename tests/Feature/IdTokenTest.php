@@ -5,6 +5,7 @@ namespace OpenIDConnect\Tests\Feature;
 use League\OAuth2\Server\ResponseTypes\BearerTokenResponse;
 use OpenIDConnect\ClaimExtractor;
 use OpenIDConnect\Claims\ClaimSet;
+use OpenIDConnect\Entities\IdentityEntity;
 use OpenIDConnect\IdTokenResponse;
 use OpenIDConnect\Repositories\IdentityRepository;
 use OpenIDConnect\Tests\Config;
@@ -28,7 +29,7 @@ class IdTokenTest extends TestCase
     public function test_can_create_id_token_responses()
     {
         $idTokenResponse = IdTokenResponseFactory::default(
-            new IdentityRepository(),
+            new IdentityRepository(IdentityEntity::class),
             new ClaimExtractor(),
         );
         $this->assertInstanceOf(IdTokenResponse::class, $idTokenResponse);
@@ -39,7 +40,7 @@ class IdTokenTest extends TestCase
     {
         $claimSet = new ClaimSet('custom', ['custom_claim']);
         $idTokenResponse = IdTokenResponseFactory::default(
-            new IdentityRepository(),
+            new IdentityRepository(IdentityEntity::class),
             new ClaimExtractor($claimSet),
         );
         $this->assertInstanceOf(IdTokenResponse::class, $idTokenResponse);

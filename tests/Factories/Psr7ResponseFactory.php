@@ -8,6 +8,7 @@ use League\OAuth2\Server\CryptKey;
 use League\OAuth2\Server\Entities\AccessTokenEntityInterface;
 use League\OAuth2\Server\Entities\RefreshTokenEntityInterface;
 use OpenIDConnect\ClaimExtractor;
+use OpenIDConnect\Entities\IdentityEntity;
 use OpenIDConnect\IdTokenResponse;
 use OpenIDConnect\Repositories\IdentityRepository;
 
@@ -20,7 +21,7 @@ class Psr7ResponseFactory
         ?CryptKey $privateKey = null,
     ): Psr7\Response {
         $response = $response ?? IdTokenResponseFactory::default(
-            new IdentityRepository(),
+            new IdentityRepository(IdentityEntity::class),
             new ClaimExtractor()
         );
 
@@ -56,7 +57,7 @@ class Psr7ResponseFactory
             $accessToken,
             $refreshToken,
             IdTokenResponseFactory::withConfig(
-                new IdentityRepository(),
+                new IdentityRepository(IdentityEntity::class),
                 new ClaimExtractor(),
                 $config
             )
