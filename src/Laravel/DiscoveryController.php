@@ -24,7 +24,7 @@ class DiscoveryController
         $configuredIssuer = config('openid.issuedBy', 'laravel');
         $issuer = IssuedByGetter::get($currentRequestService, $configuredIssuer);
         $endpointOrigin = $this->endpointOrigin($configuredIssuer, $issuer);
-        $urls = $endpointOrigin === null ? URL::getFacadeRoot() : $this->urlGeneratorWithoutForwardedPrefix($request);
+        $urls = $endpointOrigin === null ? URL::getFacadeRoot() : $this->trustedUrlGenerator($request);
 
         $response = [
             'issuer' => $issuer,
@@ -104,13 +104,17 @@ class DiscoveryController
     }
 
     /**
-     * X-Forwarded-Prefix is client-controlled whenever all proxies are trusted, so it must not shape
-     * endpoints advertised for a fixed issuer. A base path belongs in openid.discovery.endpoint_base_url.
+     * Forwarded headers are client-controlled whenever all proxies are trusted, and a raw Host header may
+     * carry an invalid port. Neither may shape, or break, the endpoints advertised for a fixed issuer.
+     * The request host has already passed Laravel's host validation; it is replaced by the trusted origin.
      */
-    private function urlGeneratorWithoutForwardedPrefix(Request $request): UrlGenerator
+    private function trustedUrlGenerator(Request $request): UrlGenerator
     {
         $trustedRequest = $request->duplicate();
-        $trustedRequest->headers->remove('X-Forwarded-Prefix');
+        foreach (['X-Forwarded-Prefix', 'X-Forwarded-Host', 'X-Forwarded-Port', 'X-Forwarded-Proto', 'Forwarded'] as $header) {
+            $trustedRequest->headers->remove($header);
+        }
+        $trustedRequest->headers->set('Host', $request->getHost());
 
         $urls = clone URL::getFacadeRoot();
         $urls->setRequest($trustedRequest);

@@ -191,6 +191,17 @@ class DiscoveryTest extends TestCase
         $this->assertSame('https://id.example/sub/oauth/token', $metadata['token_endpoint']);
     }
 
+    public function test_an_invalid_host_port_does_not_break_fixed_issuer_discovery(): void
+    {
+        $metadata = $this->discovery(
+            'https://id.example',
+            '/.well-known/openid-configuration',
+            server: ['HTTP_HOST' => 'id.example:99999'],
+        );
+
+        $this->assertSame('https://id.example/oauth/token', $metadata['token_endpoint']);
+    }
+
     #[DataProvider('unsetEndpointBaseUrls')]
     public function test_blank_endpoint_base_url_is_treated_as_unset(mixed $value): void
     {

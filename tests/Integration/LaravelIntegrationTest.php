@@ -122,6 +122,31 @@ class LaravelIntegrationTest extends TestCase
             ->assertJsonPath('jwks_uri', 'https://id.example/oauth/jwks');
     }
 
+    /**
+     * @param array<string, string> $server
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('invalidRequestPorts')]
+    public function test_invalid_request_ports_do_not_break_fixed_issuer_discovery(bool $trustAll, array $server): void
+    {
+        if ($trustAll) {
+            TrustProxies::at('*');
+        }
+        $this->withServerVariables($server)->get('/.well-known/openid-configuration')
+            ->assertOk()
+            ->assertJsonPath('authorization_endpoint', 'https://id.example/oauth/authorize')
+            ->assertJsonPath('jwks_uri', 'https://id.example/oauth/jwks');
+    }
+
+    public static function invalidRequestPorts(): array
+    {
+        return [
+            'forwarded port out of range' => [true, ['HTTP_X_FORWARDED_PORT' => '99999']],
+            'negative forwarded port' => [true, ['HTTP_X_FORWARDED_PORT' => '-1']],
+            'forwarded host port out of range' => [true, ['HTTP_X_FORWARDED_HOST' => 'evil.example:99999']],
+            'rfc 7239 forwarded host' => [true, ['HTTP_FORWARDED' => 'host=evil.example:99999;proto=http']],
+        ];
+    }
+
     public function test_a_proxy_base_path_is_configured_through_the_endpoint_base_url(): void
     {
         TrustProxies::at('*');
