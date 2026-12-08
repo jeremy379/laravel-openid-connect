@@ -81,6 +81,7 @@ class LaravelIntegrationTest extends TestCase
     {
         Passport::useClientModel(Client::class);
         TrustProxies::flushState();
+        Request::setTrustedProxies([], -1);
         parent::tearDown();
     }
 
