@@ -78,8 +78,10 @@ return [
         'hide_scopes' => false,
 
         /**
-         * Optional trusted origin for discovery endpoints when it differs from the issuer's origin.
-         * Explicit route domains still take precedence. Do not include a path, query, or fragment.
+         * Optional trusted base URL for discovery endpoints when it differs from the issuer's origin.
+         * It may include a base path (for a proxy that strips a prefix); X-Forwarded-Prefix is ignored
+         * for fixed issuers. Explicit route domains still take precedence. No query or fragment.
+         * An empty value is treated as unset.
          */
         'endpoint_base_url' => env('OPENID_DISCOVERY_ENDPOINT_BASE_URL'),
     ],
@@ -109,7 +111,8 @@ return [
      *  - laravel: use the scheme and host of the current Request (previous default, set OPENID_ISSUER=laravel).
      *    Only use it when the hosts your application answers to are restricted (trusted hosts / web server).
      *  - server: use $_SERVER to detect the scheme and host. Same remark as above.
-     *  - any other string is used as-is.
+     *  - any other value must be an absolute HTTP(S) URL without credentials, query or fragment; it is
+     *    used as-is (paths and trailing slashes are significant). Discovery fails for other values.
      *
      * When neither OPENID_ISSUER nor APP_URL is set, it falls back to laravel.
      */

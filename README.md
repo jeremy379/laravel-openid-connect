@@ -263,15 +263,24 @@ When enabled, the `userinfo_endpoint` field is automatically included in the Ope
 
 ### Discovery endpoint origin
 
-For a fixed issuer, discovery endpoint URLs use the issuer's scheme, host, and port rather than the incoming Host header. Explicitly configured route domains are preserved. If the endpoints use a different trusted origin, configure it without a path:
+For a fixed issuer, discovery endpoint URLs use the issuer's scheme, host, and port rather than the incoming
+`Host`, `X-Forwarded-Host`, `X-Forwarded-Port` or `X-Forwarded-Prefix` headers. The issuer's path is not
+prefixed to the endpoints. A base path provided by the web server (an application installed in a
+subdirectory) is kept.
+
+If the endpoints use a different trusted origin, or sit behind a reverse proxy that strips a path prefix,
+configure it explicitly (a base path is allowed, a query or fragment is not):
 
 ```
-OPENID_DISCOVERY_ENDPOINT_BASE_URL=https://oauth.example.com
+OPENID_DISCOVERY_ENDPOINT_BASE_URL=https://oauth.example.com/identity
 ```
 
-The `forceHttps` setting still applies to discovery endpoint URLs. Applications with a previously published config can add `endpoint_base_url` under `discovery`.
+An empty value is treated as unset. The `forceHttps` setting still applies to discovery endpoint URLs.
+Applications with a previously published config can add `endpoint_base_url` under `discovery`.
 
-Static route domains take precedence over this origin and use their own explicit port (or the scheme's default port), not the issuer's or incoming request's port. Parameterized route domains do not establish a trusted origin for fixed issuers.
+Static route domains take precedence over this origin and use their own explicit port (or the scheme's
+default port) and no configured base path, not the issuer's or incoming request's port. Parameterized
+route domains do not establish a trusted origin for fixed issuers.
 
 ### Issuers with a path
 
@@ -305,7 +314,9 @@ next major release, not a backwards-compatible patch:
 2. Set `OPENID_ISSUER` to the exact public issuer your clients already expect. The
    new default falls back to `APP_URL`; an internal hostname or `http://localhost`
    there can break discovery and token validation. Explicit issuer strings are
-   not normalized: paths and trailing slashes are significant.
+   not normalized: paths and trailing slashes are significant. A fixed issuer must be
+   an absolute HTTP(S) URL without credentials, query or fragment: identifiers such as
+   `my-app` that worked before now make discovery fail with `InvalidArgumentException`.
 3. Use an HTTPS issuer in production. HTTP remains supported for local development;
    set `openid.forceHttps` to `false` for HTTP endpoint URLs. `forceHttps` affects
    endpoint URLs only and cannot repair an incorrect issuer or token `iss`.
@@ -318,6 +329,8 @@ next major release, not a backwards-compatible patch:
    `OPENID_DISCOVERY_ENDPOINT_BASE_URL` when OAuth endpoints use a different origin,
    and add the `discovery.endpoint_base_url` key to old published configs when
    using that override. Check any explicit route domains, ports, and issuer-path routing.
+   Behind a proxy that relied on `X-Forwarded-Prefix`, put that prefix in
+   `OPENID_DISCOVERY_ENDPOINT_BASE_URL`: the header is ignored for fixed issuers.
 6. Rebuild cached configuration and, when used, cached routes after changing these
    settings (`php artisan config:cache` and `php artisan route:cache`). Environment
    changes do not replace values already stored in Laravel's config cache.

@@ -42,7 +42,17 @@ $scenarios = [
         'env' => ['OPENID_ISSUER' => 'https://id.example?query=1'], 'status' => 500,
     ],
     'invalid endpoint origin' => [
-        'env' => ['OPENID_DISCOVERY_ENDPOINT_BASE_URL' => 'https://oauth.example/tenant'], 'status' => 500,
+        'env' => ['OPENID_DISCOVERY_ENDPOINT_BASE_URL' => 'https://oauth.example?tenant=1'], 'status' => 500,
+    ],
+    'blank endpoint origin' => [
+        'profile' => 'published',
+        'env' => ['OPENID_DISCOVERY_ENDPOINT_BASE_URL' => ''],
+        'issuer' => 'https://id.example', 'origin' => 'https://id.example',
+    ],
+    'endpoint origin with base path' => [
+        'profile' => 'published',
+        'env' => ['OPENID_DISCOVERY_ENDPOINT_BASE_URL' => 'https://oauth.example/identity/'],
+        'issuer' => 'https://id.example', 'origin' => 'https://oauth.example/identity',
     ],
     'cached config and routes' => [
         'profile' => 'published', 'cache' => true,

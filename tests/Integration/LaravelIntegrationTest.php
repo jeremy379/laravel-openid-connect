@@ -106,6 +106,32 @@ class LaravelIntegrationTest extends TestCase
             ->assertJsonPath('jwks_uri', 'https://id.example/oauth/jwks');
     }
 
+    public function test_a_forwarded_prefix_from_a_trust_all_proxy_setup_does_not_change_endpoint_paths(): void
+    {
+        TrustProxies::at('*');
+        $this->withServerVariables([
+            'REMOTE_ADDR' => '203.0.113.9',
+            'HTTP_HOST' => 'attacker.example',
+            'HTTP_X_FORWARDED_PREFIX' => '/evil#',
+        ])->get('/.well-known/openid-configuration')
+            ->assertOk()
+            ->assertJsonPath('issuer', 'https://id.example')
+            ->assertJsonPath('authorization_endpoint', 'https://id.example/oauth/authorize')
+            ->assertJsonPath('token_endpoint', 'https://id.example/oauth/token')
+            ->assertJsonPath('userinfo_endpoint', 'https://id.example/oauth/userinfo')
+            ->assertJsonPath('jwks_uri', 'https://id.example/oauth/jwks');
+    }
+
+    public function test_a_proxy_base_path_is_configured_through_the_endpoint_base_url(): void
+    {
+        TrustProxies::at('*');
+        $this->app['config']->set('openid.discovery.endpoint_base_url', 'https://id.example/identity');
+        $this->withServerVariables(['HTTP_X_FORWARDED_PREFIX' => '/evil'])
+            ->get('/.well-known/openid-configuration')
+            ->assertOk()
+            ->assertJsonPath('token_endpoint', 'https://id.example/identity/oauth/token');
+    }
+
     #[DefineEnvironment('pathIssuer')]
     public function test_a_path_issuer_is_discoverable_at_its_configured_path(): void
     {

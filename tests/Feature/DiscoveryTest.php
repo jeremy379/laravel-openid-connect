@@ -143,12 +143,74 @@ class DiscoveryTest extends TestCase
         $this->assertSame('https://id.example/oauth/authorize', $metadata['authorization_endpoint']);
     }
 
-    public function test_invalid_configured_endpoint_origin_fails_explicitly(): void
+    public function test_configured_endpoint_base_url_can_carry_a_base_path(): void
     {
-        $this->app['config']->set('openid.discovery.endpoint_base_url', 'https://oauth.example/unexpected-path');
+        $this->app['config']->set('openid.discovery.endpoint_base_url', 'https://oauth.example/auth/');
 
+        $metadata = $this->discovery('https://id.example/tenant', 'https://attacker.example/.well-known/openid-configuration');
+
+        $this->assertSame('https://id.example/tenant', $metadata['issuer']);
+        $this->assertSame('https://oauth.example/auth/oauth/token', $metadata['token_endpoint']);
+        $this->assertSame('https://oauth.example/auth/oauth/jwks', $metadata['jwks_uri']);
+    }
+
+    public function test_static_route_domains_do_not_inherit_the_configured_base_path(): void
+    {
+        $this->app['config']->set('openid.discovery.endpoint_base_url', 'https://oauth.example/auth');
+
+        $metadata = $this->discovery(
+            'https://id.example',
+            'https://attacker.example/.well-known/openid-configuration',
+            'login.example',
+        );
+
+        $this->assertSame('https://login.example/oauth/authorize', $metadata['authorization_endpoint']);
+        $this->assertSame('https://oauth.example/auth/oauth/token', $metadata['token_endpoint']);
+    }
+
+    public function test_issuer_path_is_not_prefixed_to_endpoints(): void
+    {
+        $metadata = $this->discovery('https://id.example/tenant/', 'https://attacker.example/.well-known/openid-configuration');
+
+        $this->assertSame('https://id.example/tenant/', $metadata['issuer']);
+        $this->assertSame('https://id.example/oauth/token', $metadata['token_endpoint']);
+    }
+
+    public function test_a_subdirectory_installation_keeps_its_server_provided_base_path(): void
+    {
+        $metadata = $this->discovery(
+            'https://id.example',
+            'https://attacker.example/sub/.well-known/openid-configuration',
+            server: [
+                'SCRIPT_FILENAME' => '/var/www/public/index.php',
+                'SCRIPT_NAME' => '/sub/index.php',
+                'PHP_SELF' => '/sub/index.php',
+            ],
+        );
+
+        $this->assertSame('https://id.example/sub/oauth/token', $metadata['token_endpoint']);
+    }
+
+    #[DataProvider('unsetEndpointBaseUrls')]
+    public function test_blank_endpoint_base_url_is_treated_as_unset(mixed $value): void
+    {
+        $this->app['config']->set('openid.discovery.endpoint_base_url', $value);
+
+        $metadata = $this->discovery('https://id.example', 'https://attacker.example/.well-known/openid-configuration');
+
+        $this->assertSame('https://id.example/oauth/token', $metadata['token_endpoint']);
+    }
+
+    public static function unsetEndpointBaseUrls(): array
+    {
+        return ['null' => [null], 'empty string' => [''], 'false' => [false]];
+    }
+
+    public function test_non_string_endpoint_base_url_fails_explicitly(): void
+    {
+        $this->app['config']->set('openid.discovery.endpoint_base_url', ['https://oauth.example']);
         $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage('The discovery endpoint origin must be an absolute HTTP(S) origin.');
+        $this->expectExceptionMessage('openid.discovery.endpoint_base_url must be a string URL.');
 
         $this->discovery('https://id.example', 'https://id.example/.well-known/openid-configuration');
     }
@@ -165,7 +227,6 @@ class DiscoveryTest extends TestCase
     public static function invalidOrigins(): array
     {
         return [
-            'empty' => [''],
             'relative' => ['/oauth'],
             'scheme relative' => ['//oauth.example'],
             'unsupported scheme' => ['ftp://oauth.example'],
@@ -175,7 +236,6 @@ class DiscoveryTest extends TestCase
             'empty query' => ['https://oauth.example?'],
             'fragment' => ['https://oauth.example#fragment'],
             'empty fragment' => ['https://oauth.example#'],
-            'path' => ['https://oauth.example/tenant'],
             'space' => ['https://oauth.example/ '],
             'control character' => ["https://oauth.example/\n"],
             'invalid port' => ['https://oauth.example:99999'],
@@ -383,6 +443,7 @@ class DiscoveryTest extends TestCase
 
         $this->assertSame('https://id.example/oauth/token', $metadata['token_endpoint']);
         $this->assertSame('http://attacker.example/other', $this->app['url']->to('/other'));
+        $this->assertSame($this->app['request'], $this->app['url']->getRequest());
     }
 
     public function test_missing_optional_routes_are_not_advertised(): void
@@ -421,9 +482,10 @@ class DiscoveryTest extends TestCase
         string $url,
         ?string $authorizationDomain = null,
         array $urlDefaults = [],
+        array $server = [],
     ): array {
         $this->app['config']->set('openid.issuedBy', $issuer);
-        $request = Request::create($url);
+        $request = Request::create($url, 'GET', [], [], [], $server);
         $this->app->instance('request', $request);
 
         if ($urlDefaults !== []) {
