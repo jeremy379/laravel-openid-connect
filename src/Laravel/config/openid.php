@@ -84,6 +84,13 @@ return [
          * Explicit route domains still take precedence. No query or fragment. An empty value means unset.
          */
         'endpoint_base_url' => env('OPENID_DISCOVERY_ENDPOINT_BASE_URL'),
+
+        /**
+         * Optional absolute URL of a JWKS document published outside this application (for instance when
+         * routes.jwks is disabled). It replaces the built-in JWKS route in discovery. OpenID Connect Discovery
+         * requires jwks_uri: without this setting or the JWKS route, it is omitted. An empty value means unset.
+         */
+        'jwks_uri' => env('OPENID_DISCOVERY_JWKS_URI'),
     ],
 
     /**

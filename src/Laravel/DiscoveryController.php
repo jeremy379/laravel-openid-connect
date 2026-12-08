@@ -24,7 +24,7 @@ class DiscoveryController
         $configuredIssuer = config('openid.issuedBy', 'laravel');
         $issuer = IssuedByGetter::get($currentRequestService, $configuredIssuer);
         $issuerOrigin = $this->issuerOrigin($configuredIssuer, $issuer);
-        $endpointBaseUrl = $this->configuredEndpointBaseUrl();
+        $endpointBaseUrl = $this->configuredUrl('openid.discovery.endpoint_base_url');
         $endpointOrigin = $endpointBaseUrl ?? $issuerOrigin;
         $originPort = $endpointOrigin === null ? null : parse_url(
             $endpointBaseUrl === null ? $issuer : config('openid.discovery.endpoint_base_url'),
@@ -60,7 +60,10 @@ class DiscoveryController
             $response['userinfo_endpoint'] = $endpoint('openid.userinfo');
         }
 
-        if (Route::has('openid.jwks')) {
+        $jwksUri = $this->configuredUrl('openid.discovery.jwks_uri');
+        if ($jwksUri !== null) {
+            $response['jwks_uri'] = (string) $jwksUri;
+        } elseif (Route::has('openid.jwks')) {
             $response['jwks_uri'] = $endpoint('openid.jwks');
         }
 
@@ -80,18 +83,18 @@ class DiscoveryController
         return $this->trustedUri($issuer, 'openid.issuedBy')->withPath('');
     }
 
-    private function configuredEndpointBaseUrl(): ?UriInterface
+    private function configuredUrl(string $setting): ?UriInterface
     {
-        $configuredOrigin = config('openid.discovery.endpoint_base_url');
-        if ($configuredOrigin === null || $configuredOrigin === '' || $configuredOrigin === false) {
+        $url = config($setting);
+        if ($url === null || $url === '' || $url === false) {
             return null;
         }
 
-        if (!is_string($configuredOrigin)) {
-            throw new InvalidArgumentException('openid.discovery.endpoint_base_url must be a string URL.');
+        if (!is_string($url)) {
+            throw new InvalidArgumentException($setting . ' must be a string URL.');
         }
 
-        return $this->trustedUri($configuredOrigin, 'openid.discovery.endpoint_base_url');
+        return $this->trustedUri($url, $setting);
     }
 
     private function trustedUri(string $url, string $setting): UriInterface

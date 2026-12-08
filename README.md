@@ -218,6 +218,16 @@ Example:
 
 Additionally, you can configure the JWKS url and some settings for discovery in the config file.
 
+When the signing keys are published elsewhere (for instance with `routes.jwks` disabled), advertise that
+document in discovery. OpenID Connect Discovery requires `jwks_uri`; without this setting or the built-in
+JWKS route, it is omitted and strict clients reject the metadata:
+
+```
+OPENID_DISCOVERY_JWKS_URI=https://keys.example.com/jwks.json
+```
+
+Add `jwks_uri` under `discovery` in previously published configs to use it.
+
 _Note: If you define a `kid` header, it will be added to the JWK returned at the jwks_url (if `jwks` is enabled in the configuration)._
 
 ### Issuer

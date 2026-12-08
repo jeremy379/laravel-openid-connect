@@ -297,6 +297,54 @@ class DiscoveryTest extends TestCase
         ];
     }
 
+    public function test_a_configured_jwks_uri_is_advertised_without_the_jwks_route(): void
+    {
+        $this->optionalRoutes = [];
+        $this->app['config']->set('openid.discovery.jwks_uri', 'https://keys.example/tenant/jwks.json');
+
+        $metadata = $this->discovery('https://id.example', 'https://attacker.example/.well-known/openid-configuration');
+
+        $this->assertSame('https://keys.example/tenant/jwks.json', $metadata['jwks_uri']);
+    }
+
+    public function test_a_configured_jwks_uri_replaces_the_jwks_route(): void
+    {
+        $this->app['config']->set('openid.discovery.jwks_uri', 'https://keys.example/jwks.json');
+
+        $metadata = $this->discovery('laravel', 'https://tenant.example/.well-known/openid-configuration');
+
+        $this->assertSame('https://keys.example/jwks.json', $metadata['jwks_uri']);
+    }
+
+    #[DataProvider('unsetEndpointBaseUrls')]
+    public function test_a_blank_jwks_uri_keeps_the_jwks_route(mixed $value): void
+    {
+        $this->app['config']->set('openid.discovery.jwks_uri', $value);
+
+        $metadata = $this->discovery('https://id.example', 'https://attacker.example/.well-known/openid-configuration');
+
+        $this->assertSame('https://id.example/oauth/jwks', $metadata['jwks_uri']);
+    }
+
+    #[DataProvider('invalidJwksUris')]
+    public function test_an_invalid_jwks_uri_fails_explicitly(mixed $value, string $message): void
+    {
+        $this->app['config']->set('openid.discovery.jwks_uri', $value);
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage($message);
+
+        $this->discovery('https://id.example', 'https://id.example/.well-known/openid-configuration');
+    }
+
+    public static function invalidJwksUris(): array
+    {
+        return [
+            'relative' => ['/jwks.json', 'openid.discovery.jwks_uri must be an absolute HTTP(S) URL'],
+            'query' => ['https://keys.example/jwks?x=1', 'openid.discovery.jwks_uri must be an absolute HTTP(S) URL'],
+            'not a string' => [['https://keys.example'], 'openid.discovery.jwks_uri must be a string URL.'],
+        ];
+    }
+
     #[DataProvider('unsetEndpointBaseUrls')]
     public function test_blank_endpoint_base_url_is_treated_as_unset(mixed $value): void
     {
