@@ -78,10 +78,10 @@ return [
         'hide_scopes' => false,
 
         /**
-         * Optional trusted base URL for discovery endpoints when it differs from the issuer's origin.
-         * It may include a base path (for a proxy that strips a prefix); X-Forwarded-Prefix is ignored
-         * for fixed issuers. Explicit route domains still take precedence. No query or fragment.
-         * An empty value is treated as unset.
+         * Optional trusted public base URL of the discovery endpoints when it differs from the issuer's origin.
+         * When set it is authoritative: scheme, host, port and path (for instance a path stripped by a proxy)
+         * replace the request's mount path and any URL::forceRootUrl(). X-Forwarded-Prefix is ignored.
+         * Explicit route domains still take precedence. No query or fragment. An empty value means unset.
          */
         'endpoint_base_url' => env('OPENID_DISCOVERY_ENDPOINT_BASE_URL'),
     ],

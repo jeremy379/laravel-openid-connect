@@ -23,8 +23,12 @@ class DiscoveryController
     {
         $configuredIssuer = config('openid.issuedBy', 'laravel');
         $issuer = IssuedByGetter::get($currentRequestService, $configuredIssuer);
-        $endpointOrigin = $this->endpointOrigin($configuredIssuer, $issuer);
-        $urls = $endpointOrigin === null ? URL::getFacadeRoot() : $this->trustedUrlGenerator($request);
+        $issuerOrigin = $this->issuerOrigin($configuredIssuer, $issuer);
+        $endpointBaseUrl = $this->configuredEndpointBaseUrl();
+        $endpointOrigin = $endpointBaseUrl ?? $issuerOrigin;
+        $urls = $endpointOrigin === null
+            ? URL::getFacadeRoot()
+            : $this->trustedUrlGenerator($request, $endpointBaseUrl);
 
         $response = [
             'issuer' => $issuer,
@@ -64,23 +68,27 @@ class DiscoveryController
         return response()->json($response, 200, [], JSON_PRETTY_PRINT);
     }
 
-    private function endpointOrigin(string $configuredIssuer, string $issuer): ?UriInterface
+    private function issuerOrigin(string $configuredIssuer, string $issuer): ?UriInterface
+    {
+        if (in_array($configuredIssuer, ['laravel', 'server'], true)) {
+            return null;
+        }
+
+        return $this->trustedUri($issuer, 'openid.issuedBy')->withPath('');
+    }
+
+    private function configuredEndpointBaseUrl(): ?UriInterface
     {
         $configuredOrigin = config('openid.discovery.endpoint_base_url');
-        $isRequestBased = in_array($configuredIssuer, ['laravel', 'server'], true);
-        $issuerOrigin = $isRequestBased ? null : $this->trustedUri($issuer, 'openid.issuedBy')->withPath('');
-
         if ($configuredOrigin === null || $configuredOrigin === '' || $configuredOrigin === false) {
-            return $issuerOrigin;
+            return null;
         }
 
         if (!is_string($configuredOrigin)) {
             throw new InvalidArgumentException('openid.discovery.endpoint_base_url must be a string URL.');
         }
 
-        $origin = $this->trustedUri($configuredOrigin, 'openid.discovery.endpoint_base_url');
-
-        return $origin->withPath(rtrim($origin->getPath(), '/'));
+        return $this->trustedUri($configuredOrigin, 'openid.discovery.endpoint_base_url');
     }
 
     private function trustedUri(string $url, string $setting): UriInterface
@@ -107,8 +115,9 @@ class DiscoveryController
      * Forwarded headers are client-controlled whenever all proxies are trusted, and a raw Host header may
      * carry an invalid port. Neither may shape, or break, the endpoints advertised for a fixed issuer.
      * The request host has already passed Laravel's host validation; it is replaced by the trusted origin.
+     * A configured endpoint base URL is the complete public base: it replaces the mount path and forced root.
      */
-    private function trustedUrlGenerator(Request $request): UrlGenerator
+    private function trustedUrlGenerator(Request $request, ?UriInterface $configuredBaseUrl): UrlGenerator
     {
         $trustedRequest = $request->duplicate();
         foreach (['X-Forwarded-Prefix', 'X-Forwarded-Host', 'X-Forwarded-Port', 'X-Forwarded-Proto', 'Forwarded'] as $header) {
@@ -118,6 +127,9 @@ class DiscoveryController
 
         $urls = clone URL::getFacadeRoot();
         $urls->setRequest($trustedRequest);
+        if ($configuredBaseUrl !== null) {
+            $urls->forceRootUrl($configuredBaseUrl->__toString());
+        }
 
         return $urls;
     }
@@ -142,19 +154,17 @@ class DiscoveryController
             return (string) $url->withScheme($scheme)->withHost($host)->withPort($port);
         }
 
-        $basePath = $origin->getPath();
         if ($domain !== null && !str_contains($domain, '{')) {
             $routeOrigin = new Uri($scheme . '://' . $domain);
             $host = $routeOrigin->getHost();
             $port = $routeOrigin->getPort();
-            $basePath = '';
         }
 
         return (string) (new Uri())
             ->withScheme($scheme)
             ->withHost($host)
             ->withPort($port)
-            ->withPath($basePath . $url->getPath());
+            ->withPath($url->getPath());
     }
 
     /**

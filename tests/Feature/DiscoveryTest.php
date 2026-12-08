@@ -202,6 +202,44 @@ class DiscoveryTest extends TestCase
         $this->assertSame('https://id.example/oauth/token', $metadata['token_endpoint']);
     }
 
+    public function test_a_configured_base_path_replaces_the_server_mount_path(): void
+    {
+        $this->app['config']->set('openid.discovery.endpoint_base_url', 'https://id.example/app');
+
+        $metadata = $this->discovery(
+            'https://id.example',
+            'https://id.example/app/.well-known/openid-configuration',
+            server: [
+                'SCRIPT_FILENAME' => '/var/www/public/index.php',
+                'SCRIPT_NAME' => '/app/index.php',
+                'PHP_SELF' => '/app/index.php',
+            ],
+        );
+
+        $this->assertSame('https://id.example/app/oauth/authorize', $metadata['authorization_endpoint']);
+    }
+
+    public function test_a_configured_base_url_replaces_the_application_forced_root(): void
+    {
+        $this->app['config']->set('openid.discovery.endpoint_base_url', 'https://oauth.example/identity');
+        $this->app->instance('request', Request::create('https://app.example'));
+        $this->app['url']->forceRootUrl('https://app.example/identity');
+
+        $metadata = $this->discovery('https://id.example', 'https://id.example/.well-known/openid-configuration');
+
+        $this->assertSame('https://oauth.example/identity/oauth/token', $metadata['token_endpoint']);
+    }
+
+    public function test_an_application_forced_root_path_is_kept_without_a_configured_base_url(): void
+    {
+        $this->app->instance('request', Request::create('https://app.example'));
+        $this->app['url']->forceRootUrl('https://app.example/identity');
+
+        $metadata = $this->discovery('https://id.example', 'https://attacker.example/.well-known/openid-configuration');
+
+        $this->assertSame('https://id.example/identity/oauth/token', $metadata['token_endpoint']);
+    }
+
     #[DataProvider('unsetEndpointBaseUrls')]
     public function test_blank_endpoint_base_url_is_treated_as_unset(mixed $value): void
     {

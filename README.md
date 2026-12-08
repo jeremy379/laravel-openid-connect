@@ -269,7 +269,9 @@ prefixed to the endpoints. A base path provided by the web server (an applicatio
 subdirectory) is kept.
 
 If the endpoints use a different trusted origin, or sit behind a reverse proxy that strips a path prefix,
-configure it explicitly (a base path is allowed, a query or fragment is not):
+configure their complete public base URL (a base path is allowed, a query or fragment is not). It is
+authoritative: its path replaces the application's mount path and any `URL::forceRootUrl()`, so include
+the full public path once, for instance `/identity` rather than repeating a prefix the app already adds:
 
 ```
 OPENID_DISCOVERY_ENDPOINT_BASE_URL=https://oauth.example.com/identity
@@ -277,6 +279,8 @@ OPENID_DISCOVERY_ENDPOINT_BASE_URL=https://oauth.example.com/identity
 
 An empty value is treated as unset. The `forceHttps` setting still applies to discovery endpoint URLs.
 Applications with a previously published config can add `endpoint_base_url` under `discovery`.
+
+Without this setting, an application-level `URL::forceRootUrl()` path is kept, on the trusted origin.
 
 Static route domains take precedence over this origin and use their own explicit port (or the scheme's
 default port) and no configured base path, not the issuer's or incoming request's port. Parameterized

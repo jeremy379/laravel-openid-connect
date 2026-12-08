@@ -8,7 +8,7 @@ PHP 8.2 is the minimum; Laravel 13 requires PHP 8.3 or later.
 
 | Area | Scenarios | Automated evidence |
 | --- | --- | --- |
-| Trusted discovery | Host and port poisoning, forwarded headers from a trusted proxy, `X-Forwarded-Prefix` with trust-all proxies, invalid `Host`/forwarded ports, subdirectory installs, base-path endpoint origin, blank or non-string overrides, separate endpoint origin, IPv6, malformed origins | `DiscoveryTest`, `LaravelIntegrationTest` |
+| Trusted discovery | Host and port poisoning, forwarded headers from a trusted proxy, `X-Forwarded-Prefix` with trust-all proxies, invalid `Host`/forwarded ports, subdirectory installs, base-path endpoint origin (authoritative over mount path and forced root), blank or non-string overrides, separate endpoint origin, IPv6, malformed origins | `DiscoveryTest`, `LaravelIntegrationTest` |
 | Compatibility | Fixed and request-based modes, old published config, HTTP development, explicit route schemes/domains/ports, no global URL-generator mutation | `DiscoveryTest`, `IssuedByTest`, HTTP smoke tests |
 | Protocol | Required metadata, optional routes/grants, custom scopes, exact issuer including path/trailing slash, issuer-path discovery routing | `DiscoveryTest`, `IssuedByTest`, `LaravelIntegrationTest` |
 | Tokens and identity | Confidential and public PKCE clients, JWT signature and nonce, discovery/token issuer equality, advertised JWKS, real Bearer-token UserInfo, custom repositories/claims, absent/invalid identities, no-OpenID OAuth | `LaravelIntegrationTest`, `IdentityRepositoryTest` |
