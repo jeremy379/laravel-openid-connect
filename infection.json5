@@ -1,0 +1,17 @@
+{
+    "$schema": "vendor/infection/infection/resources/schema.json",
+    "timeout": 20,
+    "minMsi": 99,
+    "minCoveredMsi": 99,
+    "source": {
+        "directories": ["src"]
+    },
+    "logs": {
+        "text": "tmp/infection.log",
+        "summary": "tmp/infection-summary.log",
+        "json": "tmp/infection.json"
+    },
+    "mutators": {
+        "@default": true
+    }
+}

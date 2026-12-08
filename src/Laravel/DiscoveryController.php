@@ -1,12 +1,18 @@
 <?php
 
+declare(strict_types=1);
+
 namespace OpenIDConnect\Laravel;
 
 use Illuminate\Http\Request;
+use Illuminate\Routing\UrlGenerator;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\URL;
+use InvalidArgumentException;
 use Laravel\Passport\Passport;
+use Nyholm\Psr7\Uri;
 use OpenIDConnect\Services\IssuedByGetter;
+use Psr\Http\Message\UriInterface;
 
 class DiscoveryController
 {
@@ -15,14 +21,22 @@ class DiscoveryController
      */
     public function __invoke(Request $request, LaravelCurrentRequestService $currentRequestService)
     {
-        if (config('openid.forceHttps', true)) {
-            URL::forceScheme('https'); // for route() calls below
-        }
+        $configuredIssuer = config('openid.issuedBy', 'laravel');
+        $issuer = IssuedByGetter::get($currentRequestService, $configuredIssuer);
+        $issuerOrigin = $this->issuerOrigin($configuredIssuer, $issuer);
+        $endpointBaseUrl = $this->configuredUrl('openid.discovery.endpoint_base_url');
+        $endpointOrigin = $endpointBaseUrl ?? $issuerOrigin;
+        $originPort = $endpointOrigin === null ? null : parse_url(
+            $endpointBaseUrl === null ? $issuer : config('openid.discovery.endpoint_base_url'),
+            PHP_URL_PORT,
+        );
+        $urls = $this->urlGenerator($request, $endpointOrigin, $endpointBaseUrl);
+        $endpoint = fn (string $name): string => $this->endpoint($urls, $name, $endpointOrigin, $originPort);
 
         $response = [
-            'issuer' => IssuedByGetter::get($currentRequestService, config('openid.issuedBy', 'laravel')),
-            'authorization_endpoint' => route('passport.authorizations.authorize'),
-            'token_endpoint' => route('passport.token'),
+            'issuer' => $issuer,
+            'authorization_endpoint' => $endpoint('passport.authorizations.authorize'),
+            'token_endpoint' => $endpoint('passport.token'),
             'grant_types_supported' => $this->getSupportedGrantTypes(),
             'response_types_supported' => $this->getSupportedResponseTypes(),
             'subject_types_supported' => [
@@ -43,18 +57,140 @@ class DiscoveryController
         ];
 
         if (Route::has('openid.userinfo')) {
-            $response['userinfo_endpoint'] = route('openid.userinfo');
+            $response['userinfo_endpoint'] = $endpoint('openid.userinfo');
         }
 
-        if (Route::has('openid.jwks')) {
-            $response['jwks_uri'] = route('openid.jwks');
+        $jwksUri = $this->configuredUrl('openid.discovery.jwks_uri');
+        if ($jwksUri !== null) {
+            $response['jwks_uri'] = (string) $jwksUri;
+        } elseif (Route::has('openid.jwks')) {
+            $response['jwks_uri'] = $endpoint('openid.jwks');
         }
 
         if (Route::has('openid.end_session_endpoint')) {
-            $response['end_session_endpoint'] = route('openid.end_session_endpoint');
+            $response['end_session_endpoint'] = $endpoint('openid.end_session_endpoint');
         }
 
         return response()->json($response, 200, [], JSON_PRETTY_PRINT);
+    }
+
+    private function issuerOrigin(string $configuredIssuer, string $issuer): ?UriInterface
+    {
+        if (in_array($configuredIssuer, ['laravel', 'server'], true)) {
+            return null;
+        }
+
+        return $this->trustedUri($issuer, 'openid.issuedBy')->withPath('');
+    }
+
+    private function configuredUrl(string $setting): ?UriInterface
+    {
+        $url = config($setting);
+        if ($url === null || $url === '' || $url === false) {
+            return null;
+        }
+
+        if (!is_string($url)) {
+            throw new InvalidArgumentException($setting . ' must be a string URL.');
+        }
+
+        return $this->trustedUri($url, $setting);
+    }
+
+    private function trustedUri(string $url, string $setting): UriInterface
+    {
+        if (preg_match('/[\x00-\x20\x7f]/', $url)) {
+            throw new InvalidArgumentException($setting . ' must not contain whitespace or control characters.');
+        }
+
+        $origin = new Uri($url);
+        if (
+            !in_array($origin->getScheme(), ['http', 'https'], true)
+            || $origin->getHost() === ''
+            || parse_url($url, PHP_URL_USER) !== null
+            || parse_url($url, PHP_URL_QUERY) !== null
+            || parse_url($url, PHP_URL_FRAGMENT) !== null
+        ) {
+            throw new InvalidArgumentException($setting . ' must be an absolute HTTP(S) URL without credentials, query, or fragment.');
+        }
+
+        return $origin;
+    }
+
+    /**
+     * Forwarded headers are client-controlled whenever all proxies are trusted, and a raw Host header may
+     * carry an invalid port. Neither may shape, or break, the endpoints advertised for a fixed issuer.
+     * The request host has already passed Laravel's host validation; it is replaced by the trusted origin.
+     * A configured endpoint base URL is the complete public base: it replaces the mount path and forced root.
+     */
+    private function urlGenerator(Request $request, ?UriInterface $origin, ?UriInterface $configuredBaseUrl): UrlGenerator
+    {
+        $urls = clone URL::getFacadeRoot();
+        if ($origin === null) {
+            $urls->setRequest($this->requestWithoutForwardedPrefix($request));
+        } else {
+            $urls->setRequest($this->trustedRequest($request));
+            if ($configuredBaseUrl !== null) {
+                $urls->forceRootUrl($configuredBaseUrl->__toString());
+            }
+        }
+        if (config('openid.forceHttps', true)) {
+            $urls->forceScheme('https');
+        } elseif ($origin !== null) {
+            $urls->forceScheme($origin->getScheme());
+        }
+
+        return $urls;
+    }
+
+    /**
+     * Request-based issuer modes trust the request host, which Laravel's trusted-host check covers.
+     * That check does not cover X-Forwarded-Prefix, so the prefix may not shape the endpoint paths.
+     */
+    private function requestWithoutForwardedPrefix(Request $request): Request
+    {
+        $trustedRequest = $request->duplicate();
+        $trustedRequest->headers->remove('X-Forwarded-Prefix');
+
+        return $trustedRequest;
+    }
+
+    private function trustedRequest(Request $request): Request
+    {
+        $trustedRequest = $request->duplicate();
+        foreach (['X-Forwarded-Prefix', 'X-Forwarded-Host', 'X-Forwarded-Port', 'X-Forwarded-Proto', 'Forwarded'] as $header) {
+            $trustedRequest->headers->remove($header);
+        }
+        $trustedRequest->headers->set('Host', $request->getHost());
+
+        return $trustedRequest;
+    }
+
+    /**
+     * An explicitly configured port is kept even when the endpoint scheme differs from the configured one.
+     */
+    private function endpoint(UrlGenerator $urls, string $name, ?UriInterface $origin, ?int $originPort): string
+    {
+        if ($origin === null) {
+            return $urls->route($name);
+        }
+
+        $url = new Uri($urls->route($name));
+        $scheme = $url->getScheme();
+        $host = $origin->getHost();
+        $port = $originPort;
+        $domain = Route::getRoutes()->getByName($name)->getDomain();
+        if ($domain !== null && !str_contains($domain, '{')) {
+            $routeOrigin = new Uri($scheme . '://' . $domain);
+            $host = $routeOrigin->getHost();
+            $port = $routeOrigin->getPort();
+        }
+
+        return (string) (new Uri())
+            ->withScheme($scheme)
+            ->withHost($host)
+            ->withPort($port)
+            ->withPath($url->getPath());
     }
 
     /**
@@ -74,13 +210,13 @@ class DiscoveryController
         /**
          * Otherwise, only return scopes from the OpenID Core Spec, section 5.4
          */
-        return array_intersect($scopes, [
+        return array_values(array_intersect($scopes, [
             'openid',
             'profile',
             'email',
             'address',
             'phone',
-        ]);
+        ]));
     }
 
     private function getSupportedGrantTypes(): array

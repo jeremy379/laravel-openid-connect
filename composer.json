@@ -34,8 +34,11 @@
     "require-dev": {
         "guzzlehttp/psr7": "^1.7|^2.7.0",
         "http-interop/http-factory-guzzle": "^1.0",
-        "overtrue/phplint": "^9.0",
-        "phpunit/phpunit": "^10.5.0",
+        "infection/infection": "^0.29.14|^0.35.15",
+        "mockery/mockery": "^1.6",
+        "orchestra/testbench-core": "^10.0|^11.0",
+        "overtrue/phplint": "^9.8.4",
+        "phpunit/phpunit": "^11.5.50",
         "slevomat/coding-standard": "^6.4.1|^8.28",
         "slim/slim": "4.*",
         "symplify/easy-coding-standard": "^9.2|^13.0",
@@ -61,10 +64,14 @@
     },
     "scripts": {
         "test": "vendor/bin/phpunit",
+        "test:coverage": "vendor/bin/phpunit --coverage-text --coverage-clover=tmp/coverage/clover.xml --coverage-xml=tmp/coverage/xml --log-junit=tmp/coverage/junit.xml",
+        "test:coverage-check": "@php tests/assert-coverage.php",
+        "test:mutation": "vendor/bin/infection --threads=2 --filter=src/Laravel/DiscoveryController.php,src/Services/IssuedByGetter.php,src/Repositories/IdentityRepository.php",
+        "test:smoke": "@php tests/smoke.php",
         "dev": "vendor/bin/phpunit --group dev",
         "ecs-check": "vendor/bin/ecs check",
         "ecs-fix": "vendor/bin/ecs check --fix",
-        "lint": "vendor/bin/phplint --exclude=vendor .",
+        "lint": "vendor/bin/phplint lint",
         "fix": [
             "composer update",
             "composer ecs-fix",
@@ -82,6 +89,7 @@
     "config": {
         "allow-plugins": {
             "dealerdirect/phpcodesniffer-composer-installer": true,
+            "infection/extension-installer": false,
             "php-http/discovery": false
         }
     }

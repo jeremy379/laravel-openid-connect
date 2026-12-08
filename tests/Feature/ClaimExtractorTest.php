@@ -5,6 +5,7 @@ namespace OpenIDConnect\Tests\Feature;
 use OpenIDConnect\ClaimExtractor;
 use OpenIDConnect\Claims\ClaimSet;
 use OpenIDConnect\Exceptions\ProtectedScopeException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 class ClaimExtractorTest extends TestCase
@@ -17,18 +18,14 @@ class ClaimExtractorTest extends TestCase
         yield 'phone' => ['name' => 'phone'];
     }
 
-    /**
-     * @dataProvider protected_claim_sets
-     */
+    #[DataProvider('protected_claim_sets')]
     public function test_default_claim_sets_exist(string $name)
     {
         $extractor = new ClaimExtractor();
         $this->assertTrue($extractor->hasClaimSet($name));
     }
 
-    /**
-     * @dataProvider protected_claim_sets
-     */
+    #[DataProvider('protected_claim_sets')]
     public function test_cannot_override_protected_scope(string $name)
     {
         $this->expectException(ProtectedScopeException::class);
@@ -36,9 +33,7 @@ class ClaimExtractorTest extends TestCase
         new ClaimExtractor(new ClaimSet($name, ['custom_claim']));
     }
 
-    /**
-     * @dataProvider protected_claim_sets
-     */
+    #[DataProvider('protected_claim_sets')]
     public function test_can_get_scope_by_name(string $name)
     {
         $claimset = (new ClaimExtractor())->getClaimSet($name);

@@ -3,6 +3,10 @@
 .editorconfig export-ignore
 phpunit.xml export-ignore
 .github/ export-ignore
-example/ export-ignore
 tests/ export-ignore
+bin/ export-ignore
+AGENTS.md export-ignore
+TESTING.md export-ignore
+infection.json5 export-ignore
+.phplint.yml export-ignore
 ecs.php export-ignore

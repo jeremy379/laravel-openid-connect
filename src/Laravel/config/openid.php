@@ -46,6 +46,11 @@ return [
          */
         'discovery' => true,
         /**
+         * For an issuer with a path, include that path before /.well-known/openid-configuration.
+         * Leave the default when the web server already mounts the application at the issuer path.
+         */
+        'discovery_url' => '/.well-known/openid-configuration',
+        /**
          * When set to true, this package will expose the JSON Web Key Set endpoint.
          */
         'jwks' => true,
@@ -71,6 +76,21 @@ return [
         * default = false (all scopes are listed)
         */
         'hide_scopes' => false,
+
+        /**
+         * Optional trusted public base URL of the discovery endpoints when it differs from the issuer's origin.
+         * When set it is authoritative: scheme, host, port and path (for instance a path stripped by a proxy)
+         * replace the request's mount path and any URL::forceRootUrl(). X-Forwarded-Prefix is ignored.
+         * Explicit route domains still take precedence. No query or fragment. An empty value means unset.
+         */
+        'endpoint_base_url' => env('OPENID_DISCOVERY_ENDPOINT_BASE_URL'),
+
+        /**
+         * Optional absolute URL of a JWKS document published outside this application (for instance when
+         * routes.jwks is disabled). It replaces the built-in JWKS route in discovery. OpenID Connect Discovery
+         * requires jwks_uri: without this setting or the JWKS route, it is omitted. An empty value means unset.
+         */
+        'jwks_uri' => env('OPENID_DISCOVERY_JWKS_URI'),
     ],
 
     /**
@@ -97,8 +117,11 @@ return [
      * Other options:
      *  - laravel: use the scheme and host of the current Request (previous default, set OPENID_ISSUER=laravel).
      *    Only use it when the hosts your application answers to are restricted (trusted hosts / web server).
-     *  - server: use $_SERVER to detect the scheme and host. Same remark as above.
-     *  - any other string is used as-is.
+     *  - server: use $_SERVER to detect the scheme and host. trustHosts() does not cover the raw HTTP_HOST
+     *    behind a trusted proxy: the web server or ingress must reject unexpected Host headers.
+     *  In both modes, X-Forwarded-Prefix is ignored for discovery endpoints.
+     *  - any other value must be an absolute HTTP(S) URL without credentials, query or fragment; it is
+     *    used as-is (paths and trailing slashes are significant). Discovery fails for other values.
      *
      * When neither OPENID_ISSUER nor APP_URL is set, it falls back to laravel.
      */

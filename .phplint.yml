@@ -1,0 +1,7 @@
+path:
+  - .
+exclude:
+  - vendor
+jobs: 2
+cache-adapter:
+  - never
