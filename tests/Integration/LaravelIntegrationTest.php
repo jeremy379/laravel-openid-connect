@@ -147,6 +147,17 @@ class LaravelIntegrationTest extends TestCase
         ];
     }
 
+    public function test_request_based_issuers_ignore_a_forwarded_prefix(): void
+    {
+        TrustProxies::at('*');
+        $this->app['config']->set('openid.issuedBy', 'laravel');
+        $this->withServerVariables(['HTTP_X_FORWARDED_PREFIX' => '/evil#'])
+            ->get('https://id.example/.well-known/openid-configuration')
+            ->assertOk()
+            ->assertJsonPath('token_endpoint', 'https://id.example/oauth/token')
+            ->assertJsonPath('jwks_uri', 'https://id.example/oauth/jwks');
+    }
+
     public function test_a_proxy_base_path_is_configured_through_the_endpoint_base_url(): void
     {
         TrustProxies::at('*');

@@ -110,7 +110,9 @@ return [
      * Other options:
      *  - laravel: use the scheme and host of the current Request (previous default, set OPENID_ISSUER=laravel).
      *    Only use it when the hosts your application answers to are restricted (trusted hosts / web server).
-     *  - server: use $_SERVER to detect the scheme and host. Same remark as above.
+     *  - server: use $_SERVER to detect the scheme and host. trustHosts() does not cover the raw HTTP_HOST
+     *    behind a trusted proxy: the web server or ingress must reject unexpected Host headers.
+     *  In both modes, X-Forwarded-Prefix is ignored for discovery endpoints.
      *  - any other value must be an absolute HTTP(S) URL without credentials, query or fragment; it is
      *    used as-is (paths and trailing slashes are significant). Discovery fails for other values.
      *

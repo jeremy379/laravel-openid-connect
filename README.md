@@ -232,6 +232,10 @@ Make sure it matches the URL your clients use to reach the provider, they compar
 
 The issuer can also be derived from the incoming request by setting `OPENID_ISSUER=laravel` (or `'issuedBy' => 'laravel'` in the published config). This was the default before and is useful when one application serves several domains, but the value then comes from the `Host` header of the request: only use it when the hosts your application answers to are restricted (for instance with Laravel's `trustHosts()` middleware or in your web server configuration).
 
+`OPENID_ISSUER=server` reads `$_SERVER['HTTP_HOST']` directly. Behind a trusted proxy, Laravel's `trustHosts()` validates the proxy-provided host instead, so it does not protect this mode: the web server or ingress must reject unexpected `Host` headers (or overwrite them). Prefer a fixed issuer.
+
+In both modes, `X-Forwarded-Prefix` is ignored when advertising endpoints, because trusted-host checks do not cover it. Configure `OPENID_DISCOVERY_ENDPOINT_BASE_URL` when endpoints sit behind a path prefix.
+
 If you published the config file before this change, it still contains `'issuedBy' => 'laravel'`; update it to benefit from the fixed issuer.
 
 ### UserInfo endpoint
@@ -335,13 +339,14 @@ next major release, not a backwards-compatible patch:
    your custom settings blindly. Old published configs retain their request-based
    issuer until explicitly changed. `laravel`/`server` modes, including the fallback
    when both issuer environment variables are absent, require restricted trusted
-   hosts at the web server or Laravel middleware.
+   hosts at the web server or Laravel middleware; `server` mode requires the web
+   server or ingress itself to reject unexpected `Host` headers (see [Issuer](#issuer)).
 5. Fixed-issuer discovery now advertises endpoints on trusted origins. Configure
    `OPENID_DISCOVERY_ENDPOINT_BASE_URL` when OAuth endpoints use a different origin,
    and add the `discovery.endpoint_base_url` key to old published configs when
    using that override. Check any explicit route domains, ports, and issuer-path routing.
    Behind a proxy that relied on `X-Forwarded-Prefix`, put that prefix in
-   `OPENID_DISCOVERY_ENDPOINT_BASE_URL`: the header is ignored for fixed issuers.
+   `OPENID_DISCOVERY_ENDPOINT_BASE_URL`: the header is now ignored in every issuer mode.
 6. Rebuild cached configuration and, when used, cached routes after changing these
    settings (`php artisan config:cache` and `php artisan route:cache`). Environment
    changes do not replace values already stored in Laravel's config cache.

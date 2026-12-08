@@ -123,7 +123,9 @@ class DiscoveryController
     private function urlGenerator(Request $request, ?UriInterface $origin, ?UriInterface $configuredBaseUrl): UrlGenerator
     {
         $urls = clone URL::getFacadeRoot();
-        if ($origin !== null) {
+        if ($origin === null) {
+            $urls->setRequest($this->requestWithoutForwardedPrefix($request));
+        } else {
             $urls->setRequest($this->trustedRequest($request));
             if ($configuredBaseUrl !== null) {
                 $urls->forceRootUrl($configuredBaseUrl->__toString());
@@ -136,6 +138,18 @@ class DiscoveryController
         }
 
         return $urls;
+    }
+
+    /**
+     * Request-based issuer modes trust the request host, which Laravel's trusted-host check covers.
+     * That check does not cover X-Forwarded-Prefix, so the prefix may not shape the endpoint paths.
+     */
+    private function requestWithoutForwardedPrefix(Request $request): Request
+    {
+        $trustedRequest = $request->duplicate();
+        $trustedRequest->headers->remove('X-Forwarded-Prefix');
+
+        return $trustedRequest;
     }
 
     private function trustedRequest(Request $request): Request
