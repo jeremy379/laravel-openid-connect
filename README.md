@@ -284,7 +284,14 @@ Without this setting, an application-level `URL::forceRootUrl()` path is kept, o
 
 Static route domains take precedence over this origin and use their own explicit port (or the scheme's
 default port) and no configured base path, not the issuer's or incoming request's port. Parameterized
-route domains do not establish a trusted origin for fixed issuers.
+route domains do not establish a trusted origin for fixed issuers. Keep route domains host-only:
+Laravel matches a route domain against the request host without its port, so a domain such as
+`login.example:8443` never matches a request.
+
+An explicit port in the issuer or endpoint base URL is kept when `forceHttps` or a route's scheme
+changes the endpoint scheme (`http://id.example:80` advertises `https://id.example:80/...`); omit the
+port to use the default port of the final scheme. `forceHttps` is applied before route URLs are
+generated, as before, without changing the application's URL generator.
 
 ### Issuers with a path
 

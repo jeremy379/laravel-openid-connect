@@ -240,6 +240,63 @@ class DiscoveryTest extends TestCase
         $this->assertSame('https://id.example/identity/oauth/token', $metadata['token_endpoint']);
     }
 
+    #[DataProvider('explicitStandardPorts')]
+    public function test_an_explicit_standard_port_survives_a_scheme_change(
+        string $issuer,
+        ?string $routeScheme,
+        string $expected,
+    ): void {
+        $this->authorizationScheme = $routeScheme;
+
+        $metadata = $this->discovery($issuer, 'https://attacker.example/.well-known/openid-configuration');
+
+        $this->assertSame($expected, $metadata['authorization_endpoint']);
+    }
+
+    public static function explicitStandardPorts(): array
+    {
+        return [
+            'http port 80 forced to https' => ['http://id.example:80', null, 'https://id.example:80/oauth/authorize'],
+            'https port 443 on an http-only route' => ['https://id.example:443', 'http', 'http://id.example:443/oauth/authorize'],
+            'no explicit port' => ['http://id.example', null, 'https://id.example/oauth/authorize'],
+        ];
+    }
+
+    #[DataProvider('issuerModes')]
+    public function test_https_is_forced_before_routes_are_generated(string $issuer, string $expected): void
+    {
+        $this->app->instance('request', Request::create('http://tenant.example'));
+        $this->app['url']->formatHostUsing(
+            fn (string $root): string => str_starts_with($root, 'https://') ? $root . '/secure' : $root,
+        );
+
+        $metadata = $this->discovery($issuer, 'http://tenant.example/.well-known/openid-configuration');
+
+        $this->assertSame($expected, $metadata['token_endpoint']);
+        $this->assertSame('http://tenant.example/other', $this->app['url']->to('/other'));
+    }
+
+    public function test_a_fixed_origin_scheme_is_applied_before_routes_are_generated_without_forced_https(): void
+    {
+        $this->app['config']->set('openid.forceHttps', false);
+        $this->app->instance('request', Request::create('https://id.example'));
+        $this->app['url']->formatHostUsing(
+            fn (string $root): string => str_starts_with($root, 'https://') ? $root . '/secure' : $root,
+        );
+
+        $metadata = $this->discovery('http://id.example:8080', 'https://id.example/.well-known/openid-configuration');
+
+        $this->assertSame('http://id.example:8080/oauth/token', $metadata['token_endpoint']);
+    }
+
+    public static function issuerModes(): array
+    {
+        return [
+            'request-based issuer' => ['laravel', 'https://tenant.example/secure/oauth/token'],
+            'fixed issuer' => ['https://id.example', 'https://id.example/secure/oauth/token'],
+        ];
+    }
+
     #[DataProvider('unsetEndpointBaseUrls')]
     public function test_blank_endpoint_base_url_is_treated_as_unset(mixed $value): void
     {

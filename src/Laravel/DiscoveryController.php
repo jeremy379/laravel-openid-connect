@@ -26,14 +26,17 @@ class DiscoveryController
         $issuerOrigin = $this->issuerOrigin($configuredIssuer, $issuer);
         $endpointBaseUrl = $this->configuredEndpointBaseUrl();
         $endpointOrigin = $endpointBaseUrl ?? $issuerOrigin;
-        $urls = $endpointOrigin === null
-            ? URL::getFacadeRoot()
-            : $this->trustedUrlGenerator($request, $endpointBaseUrl);
+        $originPort = $endpointOrigin === null ? null : parse_url(
+            $endpointBaseUrl === null ? $issuer : config('openid.discovery.endpoint_base_url'),
+            PHP_URL_PORT,
+        );
+        $urls = $this->urlGenerator($request, $endpointOrigin, $endpointBaseUrl);
+        $endpoint = fn (string $name): string => $this->endpoint($urls, $name, $endpointOrigin, $originPort);
 
         $response = [
             'issuer' => $issuer,
-            'authorization_endpoint' => $this->endpoint($urls, 'passport.authorizations.authorize', $endpointOrigin),
-            'token_endpoint' => $this->endpoint($urls, 'passport.token', $endpointOrigin),
+            'authorization_endpoint' => $endpoint('passport.authorizations.authorize'),
+            'token_endpoint' => $endpoint('passport.token'),
             'grant_types_supported' => $this->getSupportedGrantTypes(),
             'response_types_supported' => $this->getSupportedResponseTypes(),
             'subject_types_supported' => [
@@ -54,15 +57,15 @@ class DiscoveryController
         ];
 
         if (Route::has('openid.userinfo')) {
-            $response['userinfo_endpoint'] = $this->endpoint($urls, 'openid.userinfo', $endpointOrigin);
+            $response['userinfo_endpoint'] = $endpoint('openid.userinfo');
         }
 
         if (Route::has('openid.jwks')) {
-            $response['jwks_uri'] = $this->endpoint($urls, 'openid.jwks', $endpointOrigin);
+            $response['jwks_uri'] = $endpoint('openid.jwks');
         }
 
         if (Route::has('openid.end_session_endpoint')) {
-            $response['end_session_endpoint'] = $this->endpoint($urls, 'openid.end_session_endpoint', $endpointOrigin);
+            $response['end_session_endpoint'] = $endpoint('openid.end_session_endpoint');
         }
 
         return response()->json($response, 200, [], JSON_PRETTY_PRINT);
@@ -117,7 +120,25 @@ class DiscoveryController
      * The request host has already passed Laravel's host validation; it is replaced by the trusted origin.
      * A configured endpoint base URL is the complete public base: it replaces the mount path and forced root.
      */
-    private function trustedUrlGenerator(Request $request, ?UriInterface $configuredBaseUrl): UrlGenerator
+    private function urlGenerator(Request $request, ?UriInterface $origin, ?UriInterface $configuredBaseUrl): UrlGenerator
+    {
+        $urls = clone URL::getFacadeRoot();
+        if ($origin !== null) {
+            $urls->setRequest($this->trustedRequest($request));
+            if ($configuredBaseUrl !== null) {
+                $urls->forceRootUrl($configuredBaseUrl->__toString());
+            }
+        }
+        if (config('openid.forceHttps', true)) {
+            $urls->forceScheme('https');
+        } elseif ($origin !== null) {
+            $urls->forceScheme($origin->getScheme());
+        }
+
+        return $urls;
+    }
+
+    private function trustedRequest(Request $request): Request
     {
         $trustedRequest = $request->duplicate();
         foreach (['X-Forwarded-Prefix', 'X-Forwarded-Host', 'X-Forwarded-Port', 'X-Forwarded-Proto', 'Forwarded'] as $header) {
@@ -125,35 +146,23 @@ class DiscoveryController
         }
         $trustedRequest->headers->set('Host', $request->getHost());
 
-        $urls = clone URL::getFacadeRoot();
-        $urls->setRequest($trustedRequest);
-        if ($configuredBaseUrl !== null) {
-            $urls->forceRootUrl($configuredBaseUrl->__toString());
-        }
-
-        return $urls;
+        return $trustedRequest;
     }
 
-    private function endpoint(UrlGenerator $urls, string $name, ?UriInterface $origin): string
+    /**
+     * An explicitly configured port is kept even when the endpoint scheme differs from the configured one.
+     */
+    private function endpoint(UrlGenerator $urls, string $name, ?UriInterface $origin, ?int $originPort): string
     {
+        if ($origin === null) {
+            return $urls->route($name);
+        }
+
         $url = new Uri($urls->route($name));
-        $route = Route::getRoutes()->getByName($name);
-        $domain = $route->getDomain();
-        $hasTrustedOrigin = $origin !== null;
-        $origin ??= $url;
+        $scheme = $url->getScheme();
         $host = $origin->getHost();
-        $port = $origin->getPort();
-        $scheme = $origin->getScheme();
-        if ($route->httpOnly()) {
-            $scheme = 'http';
-        } elseif ($route->httpsOnly() || config('openid.forceHttps', true)) {
-            $scheme = 'https';
-        }
-
-        if (!$hasTrustedOrigin) {
-            return (string) $url->withScheme($scheme)->withHost($host)->withPort($port);
-        }
-
+        $port = $originPort;
+        $domain = Route::getRoutes()->getByName($name)->getDomain();
         if ($domain !== null && !str_contains($domain, '{')) {
             $routeOrigin = new Uri($scheme . '://' . $domain);
             $host = $routeOrigin->getHost();
