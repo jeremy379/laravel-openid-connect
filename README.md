@@ -1,4 +1,4 @@
-[![PHP 8.2](https://github.com/jeremy379/laravel-openid-connect/actions/workflows/php82.yml/badge.svg)](https://github.com/jeremy379/laravel-openid-connect/actions/workflows/php82.yml)
+[![Tests](https://github.com/jeremy379/laravel-openid-connect/actions/workflows/tests.yml/badge.svg)](https://github.com/jeremy379/laravel-openid-connect/actions/workflows/tests.yml)
 
 # OpenID Connect for Laravel
 
@@ -13,9 +13,9 @@ Use tag 2.7.0 https://github.com/jeremy379/laravel-openid-connect/tree/2.7.0
 ## Requirements
 
 * Requires PHP version `^8.2`.
-* [lcobucci/jwt](https://github.com/lcobucci/jwt) version `^4.0`.
-* [league/oauth2-server](https://github.com/thephpleague/oauth2-server) `^8.2`.
-* Laravel 12
+* [lcobucci/jwt](https://github.com/lcobucci/jwt) version `^4.0` or `^5.0`.
+* [league/oauth2-server](https://github.com/thephpleague/oauth2-server) `^8.2` or `^9.2`.
+* Laravel 12 or 13 (Laravel 13 requires PHP 8.3+), with Laravel Passport 13
 * Laravel Passport installed and configured
 
 ## Installation
@@ -75,7 +75,7 @@ public function register(): void
     }
 ```
 
-An example of views can be found in the [view-example/views](https://github.com/jeremy379/laravel-openid-connect/tree/main/src)
+An example of views can be found in the [view-example/views](https://github.com/jeremy379/laravel-openid-connect/tree/main/view-example/views)
 
 ### Register package passport provider
 
